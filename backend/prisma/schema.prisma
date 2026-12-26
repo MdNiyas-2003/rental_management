@@ -6,25 +6,73 @@ datasource db {
   provider = "postgresql"
 }
 
+// ========================================
+// ENUMS
+// ========================================
+
 enum Role {
   ADMIN
   STAFF
   CUSTOMER
+  MANAGER
+  ACCOUNTANT
 }
 
+enum RegistrationSource {
+  LEGACY
+  ORGANISATION
+  SELF_REGISTERED
+  STAFF_CREATED
+}
+
+enum OTPChannel {
+  EMAIL
+  PHONE
+}
+
+// ========================================
+// USER
+// ========================================
+
 model User {
-  id        String   @id @default(uuid())
-  name      String
-  email     String   @unique
-  password  String
-  role      Role     @default(CUSTOMER)
-  isActive  Boolean  @default(true)
+  id       String  @id @default(uuid())
+  name     String
+  email    String  @unique
+  username String? @unique
+  phone    String? @unique
+  password String
+  role     Role    @default(CUSTOMER)
+  isActive Boolean @default(true)
+
+  // Account verification
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+
+  // Temporary password
+  mustChangePassword         Boolean   @default(false)
+  temporaryPasswordExpiresAt DateTime?
+
+  // Account creation
+  registrationSource RegistrationSource @default(LEGACY)
+  createdById        String?
+
+  createdBy       User?  @relation("AccountCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAccounts User[] @relation("AccountCreator")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  staff    Staff?
-  customer Customer?
+  staff            Staff?
+  customer         Customer?
+  otpVerifications OTPVerification[]
+  refreshTokens    RefreshToken[]
+
+  @@index([createdById])
 }
+
+// ========================================
+// STAFF
+// ========================================
 
 model Staff {
   id          String   @id @default(uuid())
@@ -34,8 +82,13 @@ model Staff {
   phone       String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
+
+// ========================================
+// CUSTOMER
+// ========================================
 
 model Customer {
   id            String   @id @default(uuid())
@@ -52,6 +105,60 @@ model Customer {
 
   bookings Booking[]
 }
+
+// ========================================
+// OTP VERIFICATION
+// ========================================
+
+model OTPVerification {
+  id          String     @id @default(uuid())
+  userId      String
+  channel     OTPChannel
+  destination String
+  codeHash    String
+
+  attemptCount Int @default(0)
+  sendCount    Int @default(1)
+
+  expiresAt       DateTime
+  consumedAt      DateTime?
+  lastSentAt      DateTime  @default(now())
+  windowStartedAt DateTime  @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, channel])
+  @@index([expiresAt])
+}
+
+// ========================================
+// REFRESH TOKEN
+// ========================================
+
+model RefreshToken {
+  id        String @id @default(uuid())
+  userId    String
+  tokenHash String @unique
+  familyId  String @default(uuid())
+
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+// ========================================
+// VEHICLE
+// ========================================
 
 model Vehicle {
   id        String   @id @default(uuid())
@@ -71,6 +178,10 @@ model Vehicle {
   @@index([category])
   @@index([status])
 }
+
+// ========================================
+// MAINTENANCE
+// ========================================
 
 model Maintenance {
   id              String    @id @default(uuid())
@@ -93,6 +204,10 @@ model Maintenance {
   @@index([serviceDate])
   @@index([status])
 }
+
+// ========================================
+// BOOKING
+// ========================================
 
 model Booking {
   id        String @id @default(uuid())
@@ -130,6 +245,10 @@ model Booking {
   @@index([pickupDate, returnDate])
   @@index([status])
 }
+
+// ========================================
+// RENTAL
+// ========================================
 
 model Rental {
   id        String @id @default(uuid())
@@ -173,6 +292,10 @@ model Rental {
   @@index([actualPickupDate])
 }
 
+// ========================================
+// INVOICE
+// ========================================
+
 model Invoice {
   id            String @id @default(uuid())
   invoiceNumber String @unique
@@ -194,6 +317,10 @@ model Invoice {
   @@index([invoiceDate])
   @@index([status])
 }
+
+// ========================================
+// PAYMENT
+// ========================================
 
 model Payment {
   id        String @id @default(uuid())

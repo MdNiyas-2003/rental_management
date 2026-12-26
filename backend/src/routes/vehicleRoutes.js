@@ -14,6 +14,7 @@ const router = express.Router();
 // GET all vehicles
 router.get("/", getAllVehicles);
 
+// GET available vehicles
 router.get("/available", getAvailableVehicles);
 
 // GET vehicle by ID
